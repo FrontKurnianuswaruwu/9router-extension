@@ -19,10 +19,12 @@ Full-featured AI coding assistant extension for **Antigravity IDE**, **Cursor**,
 - Ketik **`@`** di kotak chat untuk langsung mencari dan melampirkan **file** atau **folder** workspace (`@ai-trading-bot/src/`), `@file`, `@selection`, `@problems`, atau `@workspace`.
 - Mendukung **paste screenshot langsung (`Ctrl+V`)** atau tombol **`+ 🖼 Image`** untuk model yang mendukung vision.
 
-### 3. Pencarian Cepat, Diff & Revert
+### 3. Pencarian Cepat, Clickable Links, Live Terminal, Diff & Revert
 - **Full Workspace Search**: Menggunakan `ripgrep` (`rg`) bawaan IDE untuk mencari simbol/teks di seluruh subdirektori workspace secara cepat.
-- **Diff & Revert**: Lihat perbandingan perubahan file langsung di editor (**Diff**), batalkan perubahan per file (**↩ Revert File**), atau **↩ Revert** satu turn percakapan sekaligus.
-- **Riwayat Chat Tersimpan**: Setiap percakapan tersimpan otomatis per workspace dan bisa dibuka kembali lewat tombol **`🕒`** di header.
+- **Clickable File Links**: Klik path file yang disebut AI (`src/app.ts:42` atau `models/stock_scrap.py:71`) untuk langsung membuka file dan melompat ke baris tersebut di editor.
+- **Live Streaming Terminal**: Output `run_command` mengalir secara real-time di tool card lengkap dengan tombol **Stop Command** jika ingin membatalkan perintah yang berjalan lama.
+- **Diff & Revert**: Lihat perbandingan perubahan file langsung di editor (**Diff**), batalkan perubahan per file (**Revert File**), atau **Revert** satu turn percakapan sekaligus.
+- **UI Minimalis & Riwayat Chat**: Tampilan bersih tanpa emoji berlebih, efek shimmer saat `Thinking...`, dan riwayat percakapan tersimpan otomatis per workspace.
 
 ---
 
