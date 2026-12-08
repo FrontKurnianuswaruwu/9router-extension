@@ -3,10 +3,13 @@
 
   let currentMode = 'agent';
   let isRunning = false;
+  let stripEmojisEnabled = true;
   const attachedContexts = new Map();
   let attachedImages = [];
   const messageElements = new Map();
   const messageRawText = new Map();
+  const messageTurnMap = new Map();
+  const turnAssistantBubbles = new Map();
   const toolElements = new Map();
   const turnActivityGroups = new Map();
   const turnStartTimes = new Map();
@@ -14,6 +17,7 @@
   const turnPayloads = new Map();
 
   const messagesEl = document.getElementById('messages');
+  const modeSelect = document.getElementById('modeSelect');
   const modelSelect = document.getElementById('modelSelect');
   const statusDot = document.getElementById('statusDot');
   const statusText = document.getElementById('statusText');
@@ -45,7 +49,7 @@
   function showEmptyIfNeeded() {
     if (messagesEl.children.length === 0) {
       messagesEl.innerHTML =
-        '<div class="empty-state"><h3>9Router AI Agent</h3><div>Pilih mode <b>Plan</b>, <b>Agent</b>, atau <b>Ask</b>, ketik <code>@</code> untuk lampirkan file/folder, lalu mulai chat.</div></div>';
+        '<div class="empty-state"><h3>9Router AI Agent</h3><div>Ketik pesan atau <code>@</code> untuk menyebut file &amp; folder, atau paste gambar langsung di bawah.</div></div>';
     }
   }
 
@@ -68,11 +72,65 @@
       .replace(/"/g, '&quot;');
   }
 
+  function cleanProseEmojis(text) {
+    if (!stripEmojisEnabled) {
+      return text;
+    }
+    return String(text)
+      .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]+/gu, '')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/^ +/gm, function (m) { return m; });
+  }
+
+  const FILE_EXT_RE =
+    /(?:^|\/)(?:Dockerfile|Makefile|[a-zA-Z0-9_.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|xml|json|md|yml|yaml|css|scss|html|sql|sh|go|rs|dart|php|java|kt|rb|vue|svelte|toml|ini|env|txt|csv|conf|cfg))(?::\d+(?::\d+)?)?(?:#L\d+(?:-L?\d+)?)?$/i;
+
+  function looksLikeFilePath(candidate) {
+    const trimmed = String(candidate || '').trim();
+    if (!trimmed || /\s/.test(trimmed) || /^https?:\/\//i.test(trimmed)) {
+      return false;
+    }
+    return FILE_EXT_RE.test(trimmed);
+  }
+
   function formatInline(text) {
-    return escapeHtml(text)
+    const cleaned = cleanProseEmojis(text).trimStart();
+    const placeholders = [];
+
+    // Preserve markdown links [label](target) before HTML escaping
+    const withLinkTokens = cleaned.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (_, label, target) {
+      const idx = placeholders.length;
+      if (/^https?:\/\//i.test(target)) {
+        placeholders.push(escapeHtml(label) + ' (' + escapeHtml(target) + ')');
+      } else {
+        placeholders.push(
+          '<a class="file-link" href="#" data-file-path="' + escapeHtml(target) + '">' + escapeHtml(label) + '</a>'
+        );
+      }
+      return '%%INLINE_TOK_' + idx + '%%';
+    });
+
+    let html = escapeHtml(withLinkTokens)
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-      .replace(/`([^`]+)`/g, '<code>$1</code>');
+      .replace(/`([^`]+)`/g, function (_, codeInner) {
+        if (looksLikeFilePath(codeInner)) {
+          return (
+            '<a class="file-link code-file-link" href="#" data-file-path="' +
+            codeInner +
+            '" title="Buka file di editor">' +
+            codeInner +
+            '</a>'
+          );
+        }
+        return '<code>' + codeInner + '</code>';
+      });
+
+    html = html.replace(/%%INLINE_TOK_(\d+)%%/g, function (_, idxStr) {
+      return placeholders[Number(idxStr)] || '';
+    });
+
+    return html;
   }
 
   function renderMarkdown(text) {
@@ -85,7 +143,7 @@
 
     const lines = stripped.split(/\r?\n/);
     const out = [];
-    let listType = null; // 'ul' | 'ol'
+    let listType = null;
     let quoteLines = [];
 
     function closeList() {
@@ -135,6 +193,12 @@
 
       if (!trimmed) {
         closeList();
+        continue;
+      }
+
+      if (/^[-*_]{3,}$/.test(trimmed)) {
+        closeList();
+        out.push('<hr/>');
         continue;
       }
 
@@ -232,7 +296,7 @@
     wrap.dataset.turnId = turnId;
     wrap.innerHTML =
       '<button class="activity-toggle" type="button">' +
-        '<span class="activity-label">Working...</span>' +
+        '<span class="activity-label shimmer-text">Working...</span>' +
         '<span class="activity-chevron">›</span>' +
       '</button>' +
       '<div class="activity-list"></div>';
@@ -250,30 +314,65 @@
     return group;
   }
 
-  function finalizeActivityGroup(turnId) {
+  function foldPreviousAssistantIntoActivity(turnId) {
+    const bubbles = turnAssistantBubbles.get(turnId);
+    if (!bubbles || bubbles.length === 0) {
+      return;
+    }
+    const group = ensureActivityGroup(turnId);
+    while (bubbles.length > 0) {
+      const entry = bubbles.shift();
+      const raw = (messageRawText.get(entry.messageId) || '').trim();
+      entry.el.remove();
+      if (raw && group) {
+        const note = document.createElement('div');
+        note.className = 'activity-note';
+        note.textContent = raw;
+        group.listEl.appendChild(note);
+      }
+    }
+  }
+
+  function finalizeTurnUi(turnId) {
     if (!turnId) {
       return;
     }
     const group = turnActivityGroups.get(turnId);
-    if (!group) {
-      return;
+    if (group) {
+      const startedAt = turnStartTimes.get(turnId) || Date.now();
+      const dur = formatDuration(Date.now() - startedAt);
+      const suffix = group.stepCount > 0 ? ' (' + group.stepCount + ' steps)' : '';
+      group.labelEl.classList.remove('shimmer-text');
+      group.labelEl.textContent = 'Worked for ' + dur + suffix;
     }
-    const startedAt = turnStartTimes.get(turnId) || Date.now();
-    const dur = formatDuration(Date.now() - startedAt);
-    const suffix = group.stepCount > 0 ? ' (' + group.stepCount + ' steps)' : '';
-    group.labelEl.textContent = 'Worked for ' + dur + suffix;
+
+    // Show ONE single clean footer on the final assistant message of this turn
+    const bubbles = turnAssistantBubbles.get(turnId) || [];
+    if (bubbles.length > 0) {
+      const last = bubbles[bubbles.length - 1];
+      const footer = last.el.querySelector('.turn-footer');
+      if (footer) {
+        footer.style.display = 'flex';
+        const timeEl = footer.querySelector('.turn-time');
+        if (timeEl) {
+          timeEl.textContent = formatTimeLabel(new Date());
+        }
+      }
+    }
   }
 
   function setRunning(running) {
     isRunning = running;
-    sendBtn.textContent = running ? 'Stop' : 'Send';
+    sendBtn.textContent = running ? '■' : '↑';
+    sendBtn.title = running ? 'Stop' : 'Send (Enter)';
+    sendBtn.classList.toggle('stopping', running);
   }
 
   function setMode(mode) {
     currentMode = mode;
-    document.querySelectorAll('.mode-btn').forEach(function (btn) {
-      btn.classList.toggle('active', btn.dataset.mode === mode);
-    });
+    if (modeSelect && modeSelect.value !== mode) {
+      modeSelect.value = mode;
+    }
     vscode.postMessage({ type: 'setMode', mode: mode });
   }
 
@@ -303,7 +402,7 @@
   function autoResizeInput() {
     promptInput.style.height = 'auto';
     const nextHeight = Math.min(promptInput.scrollHeight, 220);
-    promptInput.style.height = Math.max(24, nextHeight) + 'px';
+    promptInput.style.height = Math.max(22, nextHeight) + 'px';
     promptInput.style.overflowY = promptInput.scrollHeight > 220 ? 'auto' : 'hidden';
   }
 
@@ -341,7 +440,7 @@
             ' · ' + sess.turnCount + ' pesan · ' + formatRelativeTime(sess.updatedAt) +
           '</div>' +
         '</div>' +
-        '<button class="ghost-btn" data-del="1" title="Hapus chat">🗑</button>';
+        '<button class="ghost-btn" data-del="1" title="Hapus chat">×</button>';
 
       row.addEventListener('click', function (e) {
         if (e.target && e.target.dataset && e.target.dataset.del) {
@@ -393,6 +492,7 @@
       if (removing) {
         if (el.dataset && el.dataset.turnId) {
           turnActivityGroups.delete(el.dataset.turnId);
+          turnAssistantBubbles.delete(el.dataset.turnId);
         }
         el.remove();
       }
@@ -405,13 +505,14 @@
     const turnId = 'turn_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
     activeTurnId = turnId;
     turnStartTimes.set(turnId, Date.now());
+    turnAssistantBubbles.set(turnId, []);
     turnPayloads.set(turnId, {
       text: text,
       mode: mode,
       attachments: atts.slice(),
       images: imagesToSend,
     });
-    appendUserMessage(turnId, text, mode, imagesToSend);
+    appendUserMessage(turnId, text, imagesToSend);
     setRunning(true);
     vscode.postMessage({
       type: 'sendPrompt',
@@ -436,7 +537,7 @@
     vscode.postMessage({ type: 'revertTurn', turnId: turnId, restorePrompt: false });
   }
 
-  function appendUserMessage(turnId, text, mode, imgs) {
+  function appendUserMessage(turnId, text, imgs) {
     clearEmpty();
     const wrap = document.createElement('div');
     wrap.className = 'user-turn';
@@ -456,8 +557,7 @@
         '<div>' + formatUserTextWithMentions(text) + '</div>' +
       '</div>' +
       '<div class="turn-footer">' +
-        '<span>' + escapeHtml(mode.toUpperCase()) + '</span>' +
-        '<button class="ghost-btn" data-act="copy" title="Salin prompt">📋 Copy</button>' +
+        '<button class="ghost-btn" data-act="copy" title="Salin prompt">Copy</button>' +
         '<button class="ghost-btn" data-act="retry" title="Kirim ulang">↻ Retry</button>' +
         '<button class="ghost-btn" data-act="revert" title="Revert chat &amp; perubahan file">↩ Revert</button>' +
       '</div>';
@@ -486,7 +586,6 @@
       return;
     }
 
-    // Only include @contexts whose inline tag is still present in the user's message
     const activeAtts = [];
     attachedContexts.forEach(function (att, label) {
       if (text.includes(label)) {
@@ -513,12 +612,12 @@
 
   function iconForMention(item) {
     if (item.kind === 'folder') {
-      return '📁';
+      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
     }
     if (item.kind === 'file') {
-      return '📄';
+      return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>';
     }
-    return '⚡';
+    return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
   }
 
   function selectMentionItem(item) {
@@ -582,16 +681,8 @@
     }, 60);
   }
 
-  document.querySelectorAll('.mode-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      setMode(btn.dataset.mode);
-    });
-  });
-
-  document.querySelectorAll('[data-ctx]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      vscode.postMessage({ type: 'collectContext', kind: btn.dataset.ctx });
-    });
+  modeSelect.addEventListener('change', function () {
+    setMode(modeSelect.value);
   });
 
   document.getElementById('refreshBtn').addEventListener('click', function () {
@@ -668,6 +759,7 @@
     const nextPos = before.length + insert.length;
     promptInput.focus();
     promptInput.setSelectionRange(nextPos, nextPos);
+    autoResizeInput();
     checkMentionTrigger();
   });
 
@@ -699,6 +791,18 @@
         };
         reader.readAsDataURL(file);
       }
+    }
+  });
+
+  messagesEl.addEventListener('click', function (e) {
+    const link = e.target && e.target.closest ? e.target.closest('a.file-link') : null;
+    if (!link) {
+      return;
+    }
+    e.preventDefault();
+    const filePath = link.dataset.filePath || '';
+    if (filePath) {
+      vscode.postMessage({ type: 'openFile', path: filePath });
     }
   });
 
@@ -743,6 +847,7 @@
     const msg = event.data;
 
     if (msg.type === 'settings' && msg.settings) {
+      stripEmojisEnabled = msg.settings.stripEmojis !== false;
       cfgBaseUrl.value = msg.settings.baseUrl || 'http://localhost:20128/v1';
       cfgApiKey.value = msg.settings.apiKey || '9router';
       cfgAutoRead.checked = Boolean(msg.settings.autoApproveReadOnly);
@@ -753,14 +858,14 @@
     if (msg.type === 'models') {
       statusDot.className = 'dot ' + (msg.connected ? 'ok' : 'err');
       statusText.textContent = msg.connected
-        ? '9Router Connected (' + msg.models.length + ' models)'
-        : '9Router Offline (' + (msg.error || 'unreachable') + ')';
+        ? '9Router · ' + msg.models.length + ' models'
+        : 'Offline (klik ⚙)';
 
       modelSelect.innerHTML = '';
       if (!msg.models || msg.models.length === 0) {
         const opt = document.createElement('option');
         opt.value = '';
-        opt.textContent = msg.connected ? 'No models found' : '9Router disconnected (click ⚙)';
+        opt.textContent = msg.connected ? 'No models' : 'Disconnected';
         modelSelect.appendChild(opt);
       } else {
         msg.models.forEach(function (m) {
@@ -804,6 +909,8 @@
     if (msg.type === 'restoreSession') {
       messageElements.clear();
       messageRawText.clear();
+      messageTurnMap.clear();
+      turnAssistantBubbles.clear();
       toolElements.clear();
       turnActivityGroups.clear();
       turnStartTimes.clear();
@@ -817,9 +924,7 @@
       setRunning(false);
       if (msg.mode) {
         currentMode = msg.mode;
-        document.querySelectorAll('.mode-btn').forEach(function (btn) {
-          btn.classList.toggle('active', btn.dataset.mode === msg.mode);
-        });
+        modeSelect.value = msg.mode;
       }
 
       const turns = Array.isArray(msg.turns) ? msg.turns : [];
@@ -833,11 +938,24 @@
             attachments: [],
             images: [],
           });
-          appendUserMessage(turn.turnId, turn.userText, turn.mode || 'agent', []);
+          appendUserMessage(turn.turnId, turn.userText, []);
 
-          if (Array.isArray(turn.tools) && turn.tools.length > 0) {
+          const texts = Array.isArray(turn.assistantTexts) ? turn.assistantTexts : [];
+          const hasTools = Array.isArray(turn.tools) && turn.tools.length > 0;
+          const intermediateTexts = texts.length > 1 ? texts.slice(0, -1) : [];
+          const finalText = texts.length > 0 ? texts[texts.length - 1] : '';
+
+          if (hasTools || intermediateTexts.length > 0) {
             const group = ensureActivityGroup(turn.turnId);
-            turn.tools.forEach(function (tool) {
+            intermediateTexts.forEach(function (noteText) {
+              if (group) {
+                const note = document.createElement('div');
+                note.className = 'activity-note';
+                note.textContent = noteText;
+                group.listEl.appendChild(note);
+              }
+            });
+            (turn.tools || []).forEach(function (tool) {
               const card = document.createElement('div');
               card.className = 'tool-card';
               card.dataset.turnId = turn.turnId;
@@ -861,31 +979,33 @@
             });
             if (group) {
               const dur = turn.durationMs ? formatDuration(turn.durationMs) : '1s';
-              group.labelEl.textContent = 'Worked for ' + dur + ' (' + group.stepCount + ' steps)';
+              const suffix = group.stepCount > 0 ? ' (' + group.stepCount + ' steps)' : '';
+              group.labelEl.classList.remove('shimmer-text');
+              group.labelEl.textContent = 'Worked for ' + dur + suffix;
             }
           }
 
-          (turn.assistantTexts || []).forEach(function (txt) {
+          if (finalText) {
             const wrap = document.createElement('div');
             wrap.className = 'assistant-turn';
             wrap.dataset.turnId = turn.turnId;
-            const rendered = renderMarkdown(txt);
+            const rendered = renderMarkdown(finalText);
             wrap.innerHTML =
               '<div class="assistant-body">' + rendered.html + '</div>' +
               '<div class="turn-footer">' +
-                '<button class="ghost-btn" data-act="copy-msg" title="Salin jawaban">📋 Copy</button>' +
+                '<button class="ghost-btn" data-act="copy-msg" title="Salin jawaban">Copy</button>' +
                 '<button class="ghost-btn" data-act="revert-turn" title="Revert turn ini">↩ Revert</button>' +
                 '<span class="turn-time">' + escapeHtml(formatTimeLabel(new Date(turn.timestamp || Date.now()))) + '</span>' +
               '</div>';
             bindCodeButtons(wrap.querySelector('.assistant-body'), rendered.codeBlocks);
             wrap.querySelector('[data-act="copy-msg"]').addEventListener('click', function () {
-              vscode.postMessage({ type: 'copyText', text: txt });
+              vscode.postMessage({ type: 'copyText', text: finalText });
             });
             wrap.querySelector('[data-act="revert-turn"]').addEventListener('click', function () {
               vscode.postMessage({ type: 'revertTurn', turnId: turn.turnId, restorePrompt: true });
             });
             messagesEl.appendChild(wrap);
-          });
+          }
 
           if (turn.error) {
             const errDiv = document.createElement('div');
@@ -913,6 +1033,8 @@
     if (msg.type === 'chatCleared') {
       messageElements.clear();
       messageRawText.clear();
+      messageTurnMap.clear();
+      turnAssistantBubbles.clear();
       toolElements.clear();
       turnActivityGroups.clear();
       turnStartTimes.clear();
@@ -957,24 +1079,26 @@
       const mode = msg.mode || currentMode;
       activeTurnId = msg.turnId;
       turnStartTimes.set(msg.turnId, Date.now());
+      turnAssistantBubbles.set(msg.turnId, []);
       turnPayloads.set(msg.turnId, { text: msg.text, mode: mode, attachments: atts, images: [] });
       const labelsPrefix = atts.length ? atts.map(function (a) { return a.label; }).join(' ') + ' ' : '';
-      appendUserMessage(msg.turnId, labelsPrefix + msg.text, mode, []);
+      appendUserMessage(msg.turnId, labelsPrefix + msg.text, []);
       setRunning(true);
     }
 
     if (msg.type === 'streamStart') {
       clearEmpty();
+      const tId = msg.turnId || activeTurnId;
       const wrap = document.createElement('div');
       wrap.className = 'assistant-turn';
-      if (msg.turnId) {
-        wrap.dataset.turnId = msg.turnId;
+      if (tId) {
+        wrap.dataset.turnId = tId;
       }
       wrap.innerHTML =
-        '<div class="assistant-body"><span style="color:var(--muted);font-size:12px;">Thinking...</span></div>' +
+        '<div class="assistant-body"><span class="shimmer-text">Thinking...</span></div>' +
         '<div class="turn-footer" style="display:none;">' +
-          '<button class="ghost-btn" data-act="copy-msg" title="Salin jawaban">📋 Copy</button>' +
-          (msg.turnId ? '<button class="ghost-btn" data-act="revert-turn" title="Revert turn ini">↩ Revert</button>' : '') +
+          '<button class="ghost-btn" data-act="copy-msg" title="Salin jawaban">Copy</button>' +
+          (tId ? '<button class="ghost-btn" data-act="revert-turn" title="Revert turn ini">↩ Revert</button>' : '') +
           '<span class="turn-time"></span>' +
         '</div>';
 
@@ -982,15 +1106,21 @@
         vscode.postMessage({ type: 'copyText', text: messageRawText.get(msg.messageId) || '' });
       });
       const revBtn = wrap.querySelector('[data-act="revert-turn"]');
-      if (revBtn && msg.turnId) {
+      if (revBtn && tId) {
         revBtn.addEventListener('click', function () {
-          vscode.postMessage({ type: 'revertTurn', turnId: msg.turnId, restorePrompt: true });
+          vscode.postMessage({ type: 'revertTurn', turnId: tId, restorePrompt: true });
         });
       }
 
       messagesEl.appendChild(wrap);
       messageElements.set(msg.messageId, wrap);
       messageRawText.set(msg.messageId, '');
+      if (tId) {
+        messageTurnMap.set(msg.messageId, tId);
+        const list = turnAssistantBubbles.get(tId) || [];
+        list.push({ messageId: msg.messageId, el: wrap });
+        turnAssistantBubbles.set(tId, list);
+      }
       scrollToBottom();
     }
 
@@ -1014,16 +1144,14 @@
         if (!msg.fullText || !msg.fullText.trim()) {
           wrap.remove();
           messageElements.delete(msg.messageId);
-          return;
-        }
-
-        const footer = wrap.querySelector('.turn-footer');
-        if (footer) {
-          footer.style.display = 'flex';
-          const timeEl = footer.querySelector('.turn-time');
-          if (timeEl) {
-            timeEl.textContent = formatTimeLabel(new Date());
+          const tId = messageTurnMap.get(msg.messageId);
+          if (tId && turnAssistantBubbles.has(tId)) {
+            turnAssistantBubbles.set(
+              tId,
+              turnAssistantBubbles.get(tId).filter(function (b) { return b.messageId !== msg.messageId; })
+            );
           }
+          return;
         }
 
         if (msg.mode === 'plan') {
@@ -1037,6 +1165,7 @@
             dispatchTurn(
               'Execute the approved plan above step by step and verify the changes.',
               'agent',
+              [],
               []
             );
           });
@@ -1058,19 +1187,22 @@
     }
 
     if (msg.type === 'turnFinished') {
-      finalizeActivityGroup(activeTurnId);
+      finalizeTurnUi(activeTurnId);
       setRunning(false);
     }
 
     if (msg.type === 'toolUpdate') {
       clearEmpty();
-      const group = ensureActivityGroup(msg.turnId || activeTurnId);
+      const tId = msg.turnId || activeTurnId;
+      // Fold any pre-tool narration cleanly inside the collapsible activity group
+      foldPreviousAssistantIntoActivity(tId);
+      const group = ensureActivityGroup(tId);
       let card = toolElements.get(msg.toolCallId);
       if (!card) {
         card = document.createElement('div');
         card.className = 'tool-card';
-        if (msg.turnId) {
-          card.dataset.turnId = msg.turnId;
+        if (tId) {
+          card.dataset.turnId = tId;
         }
         card.innerHTML =
           '<div class="tool-head"><span class="tool-title"></span><span class="tool-status"></span></div>' +
@@ -1091,8 +1223,32 @@
       const badge = card.querySelector('.tool-status');
       badge.className = 'tool-status ' + msg.status;
       badge.textContent = msg.status;
+      const outEl = card.querySelector('.tool-out');
       if (msg.output !== undefined) {
-        card.querySelector('.tool-out').textContent = msg.output;
+        outEl.textContent = msg.output;
+        outEl.scrollTop = outEl.scrollHeight;
+      }
+
+      // Live streaming controls for run_command
+      const isLiveCmd = msg.name === 'run_command' && msg.status === 'running';
+      let stopCmdBar = card.querySelector('.cmd-stop-bar');
+      if (isLiveCmd) {
+        card.classList.add('open');
+        if (group) {
+          group.el.classList.add('open');
+        }
+        if (!stopCmdBar) {
+          stopCmdBar = document.createElement('div');
+          stopCmdBar.className = 'tool-actions cmd-stop-bar';
+          stopCmdBar.innerHTML =
+            '<button class="stop-cmd-btn" type="button">Stop Command</button>';
+          stopCmdBar.querySelector('button').addEventListener('click', function () {
+            vscode.postMessage({ type: 'cancelCommand', toolCallId: msg.toolCallId });
+          });
+          card.appendChild(stopCmdBar);
+        }
+      } else if (stopCmdBar) {
+        stopCmdBar.remove();
       }
 
       if (msg.snapshotId && !card.querySelector('.tool-actions')) {
@@ -1109,7 +1265,6 @@
           vscode.postMessage({ type: 'revertSnapshot', snapshotId: msg.snapshotId });
         });
         card.appendChild(actions);
-        // Auto-open activity group when files were modified so user can see Diff / Revert right away
         if (group) {
           group.el.classList.add('open');
         }
@@ -1159,7 +1314,7 @@
 
     if (msg.type === 'error') {
       clearEmpty();
-      finalizeActivityGroup(msg.turnId || activeTurnId);
+      finalizeTurnUi(msg.turnId || activeTurnId);
       const errDiv = document.createElement('div');
       errDiv.className = 'error-banner';
       if (msg.turnId) {

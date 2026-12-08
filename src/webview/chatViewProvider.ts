@@ -14,7 +14,8 @@ import {
   toSessionSummaries,
   upsertStoredSession,
 } from '../storage/sessionStore';
-import { openSnapshotDiff, revertFileSnapshot } from '../tools/workspaceTools';
+import { openSnapshotDiff, resolveSafeWorkspacePath, revertFileSnapshot } from '../tools/workspaceTools';
+import { parseFileLinkTarget } from '../utils/fileLinkParser';
 import {
   AgentMode,
   ContextAttachment,
@@ -305,6 +306,46 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           await vscode.env.clipboard.writeText(String(msg.code ?? msg.text ?? ''));
           vscode.window.setStatusBarMessage('Copied to clipboard', 2000);
           break;
+
+        case 'openFile': {
+          const rawPath = String(msg.path ?? '').trim();
+          if (!rawPath) {
+            break;
+          }
+          const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+          if (!root) {
+            break;
+          }
+          try {
+            const parsed = parseFileLinkTarget(
+              rawPath,
+              typeof msg.line === 'number' ? msg.line : undefined
+            );
+            const resolved = resolveSafeWorkspacePath(root, parsed.filePath);
+            const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(resolved));
+            const editor = await vscode.window.showTextDocument(doc, { preview: false });
+            if (parsed.line && parsed.line > 0) {
+              const targetLine = Math.min(doc.lineCount - 1, Math.max(0, parsed.line - 1));
+              const pos = new vscode.Position(targetLine, 0);
+              editor.selection = new vscode.Selection(pos, pos);
+              editor.revealRange(
+                new vscode.Range(pos, pos),
+                vscode.TextEditorRevealType.InCenter
+              );
+            }
+          } catch {
+            vscode.window.showWarningMessage(`File not found in workspace: ${rawPath}`);
+          }
+          break;
+        }
+
+        case 'cancelCommand': {
+          const toolCallId = String(msg.toolCallId ?? '');
+          if (toolCallId) {
+            this.runner.cancelToolCommand(toolCallId);
+          }
+          break;
+        }
 
         case 'insertCode': {
           const editor = vscode.window.activeTextEditor;

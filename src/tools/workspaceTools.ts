@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import * as path from 'path';
-import { exec, execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import { AgentMode, FileSnapshot, ToolDefinition, ToolExecutionResult } from '../types';
 
 const READ_ONLY_TOOL_NAMES = new Set([
@@ -219,12 +219,19 @@ export function summarizeToolCall(toolName: string, rawArgs: string): { summary:
   }
 }
 
+export interface ToolExecutionOptions {
+  signal?: AbortSignal;
+  onOutput?: (accumulated: string) => void;
+  timeoutMs?: number;
+}
+
 /**
  * Executes a workspace tool call and returns structured output.
  */
 export async function executeWorkspaceTool(
   toolName: string,
-  rawArgs: string
+  rawArgs: string,
+  options?: ToolExecutionOptions
 ): Promise<ToolExecutionResult> {
   let args: Record<string, unknown>;
   try {
@@ -406,33 +413,7 @@ export async function executeWorkspaceTool(
         if (!command) {
           return { success: false, output: 'command is required.' };
         }
-        return await new Promise<ToolExecutionResult>((resolve) => {
-          exec(
-            command,
-            { cwd: root, timeout: 30_000, maxBuffer: 1024 * 1024 },
-            (error, stdout, stderr) => {
-              const combined = [
-                stdout ? `STDOUT:\n${stdout}` : '',
-                stderr ? `STDERR:\n${stderr}` : '',
-              ]
-                .filter(Boolean)
-                .join('\n')
-                .slice(0, 8000);
-
-              if (error) {
-                resolve({
-                  success: false,
-                  output: `Command failed (${error.code ?? 'error'}):\n${combined || error.message}`,
-                });
-              } else {
-                resolve({
-                  success: true,
-                  output: combined || '(command completed with no output)',
-                });
-              }
-            }
-          );
-        });
+        return await runStreamingCommand(command, root, options);
       }
 
       default:
@@ -444,6 +425,144 @@ export async function executeWorkspaceTool(
       output: `Tool error (${toolName}): ${err instanceof Error ? err.message : String(err)}`,
     };
   }
+}
+
+/**
+ * Runs a shell command with live streaming output, timeout, and AbortSignal cancellation.
+ */
+async function runStreamingCommand(
+  command: string,
+  cwd: string,
+  options?: ToolExecutionOptions
+): Promise<ToolExecutionResult> {
+  const timeoutMs = options?.timeoutMs ?? 120_000;
+  const maxOutputChars = 12_000;
+
+  return await new Promise<ToolExecutionResult>((resolve) => {
+    const child = spawn(command, {
+      cwd,
+      shell: true,
+      detached: process.platform !== 'win32',
+    });
+
+    let output = '';
+    let settled = false;
+    let cancelled = false;
+    let timedOut = false;
+    let flushTimer: NodeJS.Timeout | null = null;
+
+    const killChild = (): void => {
+      try {
+        if (process.platform !== 'win32' && child.pid) {
+          process.kill(-child.pid, 'SIGTERM');
+        } else {
+          child.kill('SIGTERM');
+        }
+      } catch {
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // Process already exited
+        }
+      }
+    };
+
+    const emitLive = (): void => {
+      flushTimer = null;
+      if (options?.onOutput && !settled) {
+        options.onOutput(output || '(running...)');
+      }
+    };
+
+    const appendChunk = (chunk: Buffer | string): void => {
+      output += chunk.toString('utf8');
+      if (output.length > maxOutputChars) {
+        output = '...(truncated earlier output)...\n' + output.slice(-maxOutputChars);
+      }
+      if (!flushTimer && options?.onOutput) {
+        flushTimer = setTimeout(emitLive, 120);
+      }
+    };
+
+    const onAbort = (): void => {
+      cancelled = true;
+      killChild();
+    };
+
+    if (options?.signal) {
+      if (options.signal.aborted) {
+        onAbort();
+      } else {
+        options.signal.addEventListener('abort', onAbort, { once: true });
+      }
+    }
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killChild();
+    }, timeoutMs);
+
+    const cleanup = (): void => {
+      clearTimeout(timer);
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      if (options?.signal) {
+        options.signal.removeEventListener('abort', onAbort);
+      }
+    };
+
+    child.stdout?.on('data', appendChunk);
+    child.stderr?.on('data', appendChunk);
+
+    child.on('error', (err) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanup();
+      resolve({
+        success: false,
+        output: `Failed to start command: ${err.message}`,
+      });
+    });
+
+    child.on('close', (code) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanup();
+
+      const body = output.trim();
+      if (cancelled) {
+        resolve({
+          success: false,
+          output: `Command cancelled by user.${body ? `\n\n${body}` : ''}`,
+        });
+        return;
+      }
+      if (timedOut) {
+        resolve({
+          success: false,
+          output: `Command timed out after ${Math.round(timeoutMs / 1000)}s.${body ? `\n\n${body}` : ''}`,
+        });
+        return;
+      }
+      if (code !== 0) {
+        resolve({
+          success: false,
+          output: `Command exited with code ${code ?? 'unknown'}.${body ? `\n\n${body}` : ''}`,
+        });
+        return;
+      }
+      resolve({
+        success: true,
+        output: body || '(command completed with no output)',
+      });
+    });
+  });
 }
 
 /**

@@ -2,7 +2,7 @@
   "name": "9router-agent",
   "displayName": "9Router AI Agent",
   "description": "Full-featured AI coding agent extension for Antigravity IDE & VS Code powered by 9Router (Plan, Agent, and Ask modes, workspace tools, @context, inline edit, and model switcher).",
-  "version": "1.0.10",
+  "version": "1.2.0",
   "publisher": "frontment",
   "repository": {
     "type": "git",
@@ -75,23 +75,6 @@
       }
     ],
     "menus": {
-      "view/title": [
-        {
-          "command": "nineRouter.newChat",
-          "when": "view == nineRouter.chatView",
-          "group": "navigation"
-        },
-        {
-          "command": "nineRouter.refreshModels",
-          "when": "view == nineRouter.chatView",
-          "group": "navigation"
-        },
-        {
-          "command": "nineRouter.configure",
-          "when": "view == nineRouter.chatView",
-          "group": "navigation"
-        }
-      ],
       "editor/context": [
         {
           "command": "nineRouter.explainSelection",
@@ -168,6 +151,11 @@
           "type": "boolean",
           "default": false,
           "description": "Automatically approve terminal command execution without asking confirmation."
+        },
+        "nineRouter.stripEmojis": {
+          "type": "boolean",
+          "default": true,
+          "description": "Strip decorative emojis from assistant prose (outside code blocks) for a clean IDE reading experience."
         },
         "nineRouter.systemPromptExtra": {
           "type": "string",

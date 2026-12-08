@@ -18,6 +18,7 @@ export function getSettings(): ExtensionSettings {
     autoApproveReadOnly: cfg.get<boolean>('autoApproveReadOnly', true),
     autoApproveEdits: cfg.get<boolean>('autoApproveEdits', false),
     autoApproveCommands: cfg.get<boolean>('autoApproveCommands', false),
+    stripEmojis: cfg.get<boolean>('stripEmojis', true),
     systemPromptExtra: cfg.get<string>('systemPromptExtra', '').trim(),
   };
 }

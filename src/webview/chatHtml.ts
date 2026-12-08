@@ -15,20 +15,18 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       --bg: var(--vscode-sideBar-background);
       --fg: var(--vscode-foreground);
       --muted: var(--vscode-descriptionForeground);
-      --border: var(--vscode-panel-border, rgba(128,128,128,0.22));
+      --border: var(--vscode-panel-border, rgba(128,128,128,0.18));
       --input-bg: var(--vscode-input-background);
       --input-fg: var(--vscode-input-foreground);
-      --input-border: var(--vscode-input-border, rgba(128,128,128,0.28));
+      --input-border: var(--vscode-input-border, rgba(128,128,128,0.24));
       --btn-bg: var(--vscode-button-background);
       --btn-fg: var(--vscode-button-foreground);
       --btn-hover: var(--vscode-button-hoverBackground);
       --sec-bg: var(--vscode-button-secondaryBackground);
       --sec-fg: var(--vscode-button-secondaryForeground);
-      --code-bg: var(--vscode-textCodeBlock-background, rgba(0,0,0,0.28));
-      --badge-bg: var(--vscode-badge-background);
-      --badge-fg: var(--vscode-badge-foreground);
-      --user-bubble: rgba(255, 255, 255, 0.075);
-      --user-border: rgba(255, 255, 255, 0.11);
+      --code-bg: var(--vscode-textCodeBlock-background, rgba(0,0,0,0.26));
+      --user-bubble: rgba(255, 255, 255, 0.065);
+      --user-border: rgba(255, 255, 255, 0.09);
       --inline-code-fg: #e5c07b;
       --ok: #3fb950;
       --warn: #d29922;
@@ -49,8 +47,9 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       overflow: hidden;
     }
 
+    /* Ultra-slim 1-row topbar */
     .topbar {
-      padding: 8px 12px;
+      padding: 6px 12px;
       border-bottom: 1px solid var(--border);
       display: flex;
       flex-direction: column;
@@ -63,7 +62,7 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      font-size: 11px;
+      font-size: 11.5px;
       color: var(--muted);
     }
 
@@ -87,13 +86,31 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
     .dot.ok { background: var(--ok); }
     .dot.err { background: var(--err); }
 
-    .model-row {
+    .top-actions {
       display: flex;
-      gap: 6px;
       align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
     }
 
-    select, .field-input {
+    .top-icon-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 5px;
+      padding: 4px 5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .top-icon-btn:hover {
+      color: var(--fg);
+      background: rgba(128,128,128,0.16);
+    }
+
+    .field-input {
       width: 100%;
       min-width: 0;
       background: var(--input-bg);
@@ -155,9 +172,7 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       font-size: 12px;
       border: 1px solid transparent;
     }
-    .history-item:hover {
-      background: rgba(128,128,128,0.14);
-    }
+    .history-item:hover { background: rgba(128,128,128,0.14); }
     .history-item.active {
       background: rgba(78, 161, 255, 0.14);
       border-color: rgba(78, 161, 255, 0.35);
@@ -216,39 +231,14 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       flex-wrap: wrap;
     }
 
-    .mode-bar {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 3px;
-      background: rgba(128,128,128,0.1);
-      padding: 3px;
-      border-radius: 8px;
-    }
-
-    .mode-btn {
-      background: transparent;
-      color: var(--muted);
-      border: none;
-      border-radius: 6px;
-      padding: 4px 6px;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .mode-btn.active {
-      background: var(--btn-bg);
-      color: var(--btn-fg);
-    }
-
-    /* Chat stream canvas (Antigravity / modern chat style) */
+    /* Breathable, uncluttered chat canvas */
     .messages {
       flex: 1;
       overflow-y: auto;
-      padding: 14px 14px 18px;
+      padding: 16px 14px 18px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
     }
 
     .empty-state {
@@ -257,7 +247,7 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       color: var(--muted);
       padding: 24px 16px;
       line-height: 1.6;
-      max-width: 300px;
+      max-width: 280px;
     }
     .empty-state h3 {
       margin: 0 0 6px;
@@ -273,21 +263,22 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       font-size: 12px;
     }
 
-    /* Right-aligned user bubble */
+    /* User bubble: clean right-aligned pill, hover-only actions */
     .user-turn {
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: 4px;
+      gap: 2px;
       width: 100%;
+      margin-top: 4px;
     }
 
     .user-bubble {
-      max-width: 90%;
+      max-width: 88%;
       background: var(--user-bubble);
       border: 1px solid var(--user-border);
       border-radius: 14px 14px 4px 14px;
-      padding: 9px 13px;
+      padding: 8px 12px;
       line-height: 1.5;
       font-size: 13px;
       word-wrap: break-word;
@@ -312,52 +303,13 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       padding: 0 5px;
       margin: 0 1px;
       border-radius: 4px;
-      background: rgba(78, 161, 255, 0.18);
+      background: rgba(78, 161, 255, 0.16);
       color: #8cc4ff;
       font-family: var(--vscode-editor-font-family, monospace);
       font-size: 11.8px;
     }
 
-    .image-strip {
-      display: none;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .img-thumb {
-      position: relative;
-      width: 52px;
-      height: 52px;
-      border-radius: 7px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      background: var(--code-bg);
-    }
-    .img-thumb img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    .img-thumb button {
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      border: none;
-      background: rgba(0, 0, 0, 0.72);
-      color: #fff;
-      font-size: 11px;
-      line-height: 1;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0;
-    }
-
-    /* Clean borderless assistant reply */
+    /* Borderless assistant reply */
     .assistant-turn {
       display: flex;
       flex-direction: column;
@@ -372,12 +324,8 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       word-wrap: break-word;
       overflow-wrap: anywhere;
     }
-    .assistant-body p {
-      margin: 0 0 8px;
-    }
-    .assistant-body p:last-child {
-      margin-bottom: 0;
-    }
+    .assistant-body p { margin: 0 0 8px; }
+    .assistant-body p:last-child { margin-bottom: 0; }
     .assistant-body h1, .assistant-body h2, .assistant-body h3 {
       margin: 12px 0 6px;
       font-weight: 600;
@@ -390,14 +338,17 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       margin: 4px 0 10px 18px;
       padding: 0;
     }
-    .assistant-body li {
-      margin: 3px 0;
-    }
+    .assistant-body li { margin: 3px 0; }
     .assistant-body blockquote {
       margin: 8px 0;
       padding: 4px 0 4px 12px;
-      border-left: 2.5px solid rgba(160, 160, 170, 0.45);
+      border-left: 2.5px solid rgba(160, 160, 170, 0.4);
       color: var(--muted);
+    }
+    .assistant-body hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 10px 0;
     }
     .assistant-body code {
       background: var(--code-bg);
@@ -407,22 +358,57 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       font-family: var(--vscode-editor-font-family, monospace);
       font-size: 11.8px;
     }
+    .assistant-body a.file-link {
+      color: var(--vscode-textLink-foreground, #6cb6ff);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .assistant-body a.file-link:hover {
+      text-decoration: underline;
+    }
+    .assistant-body a.code-file-link {
+      background: var(--code-bg);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 11.8px;
+    }
+    .stop-cmd-btn {
+      background: rgba(248, 81, 73, 0.16);
+      color: var(--err);
+      border: 1px solid rgba(248, 81, 73, 0.45);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .stop-cmd-btn:hover {
+      background: rgba(248, 81, 73, 0.28);
+    }
 
-    /* Subtle footer actions (like screenshot 2) */
+    /* Subtle hover-friendly footers */
     .turn-footer {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       font-size: 11px;
       color: var(--muted);
       margin-top: 2px;
     }
     .user-turn .turn-footer {
       justify-content: flex-end;
-      opacity: 0.65;
+      opacity: 0;
       transition: opacity 0.15s ease;
     }
     .user-turn:hover .turn-footer {
+      opacity: 0.9;
+    }
+    .assistant-turn .turn-footer {
+      opacity: 0.55;
+      transition: opacity 0.15s ease;
+    }
+    .assistant-turn:hover .turn-footer {
       opacity: 1;
     }
 
@@ -457,16 +443,16 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       background: rgba(128, 128, 128, 0.16);
     }
 
-    /* Collapsible "Worked for Xs ›" tool activity group */
+    /* Collapsible "Worked for Xs ›" group (holds thoughts + tool calls) */
     .activity-group {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
     }
     .activity-toggle {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       background: transparent;
       border: none;
       padding: 2px 0;
@@ -475,17 +461,13 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       cursor: pointer;
       align-self: flex-start;
     }
-    .activity-toggle:hover {
-      color: var(--fg);
-    }
+    .activity-toggle:hover { color: var(--fg); }
     .activity-chevron {
       display: inline-block;
       transition: transform 0.15s ease;
       font-size: 11px;
     }
-    .activity-group.open .activity-chevron {
-      transform: rotate(90deg);
-    }
+    .activity-group.open .activity-chevron { transform: rotate(90deg); }
     .activity-list {
       display: none;
       flex-direction: column;
@@ -493,8 +475,37 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       padding-left: 10px;
       border-left: 1.5px solid var(--border);
     }
-    .activity-group.open .activity-list {
-      display: flex;
+    .activity-group.open .activity-list { display: flex; }
+
+    .activity-note {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--muted);
+      padding: 2px 0;
+    }
+
+    .shimmer-text {
+      display: inline-block;
+      font-size: 12.5px;
+      font-weight: 500;
+      background: linear-gradient(
+        110deg,
+        rgba(155, 165, 180, 0.42) 20%,
+        rgba(255, 255, 255, 0.98) 48%,
+        rgba(125, 211, 252, 0.92) 54%,
+        rgba(155, 165, 180, 0.42) 80%
+      );
+      background-size: 240% 100%;
+      background-position: 120% 0;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      -webkit-text-fill-color: transparent;
+      animation: shimmerSweep 1.6s linear infinite;
+    }
+    @keyframes shimmerSweep {
+      0% { background-position: 120% 0; }
+      100% { background-position: -120% 0; }
     }
 
     .code-wrap {
@@ -515,10 +526,7 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       border-bottom: 1px solid var(--border);
       background: rgba(0,0,0,0.16);
     }
-    .code-actions {
-      display: flex;
-      gap: 4px;
-    }
+    .code-actions { display: flex; gap: 4px; }
     .code-btn {
       background: transparent;
       color: var(--fg);
@@ -536,16 +544,12 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       font-size: 11.5px;
       line-height: 1.45;
     }
-    .code-wrap pre code {
-      background: none;
-      color: inherit;
-      padding: 0;
-    }
+    .code-wrap pre code { background: none; color: inherit; padding: 0; }
 
     .tool-card {
       border: 1px solid var(--border);
       border-radius: 6px;
-      background: rgba(128,128,128,0.05);
+      background: rgba(128,128,128,0.04);
       font-size: 11.5px;
       overflow: hidden;
     }
@@ -553,7 +557,7 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 5px 8px;
+      padding: 4px 8px;
       cursor: pointer;
       gap: 6px;
     }
@@ -576,7 +580,7 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       white-space: pre-wrap;
       font-family: var(--vscode-editor-font-family, monospace);
       font-size: 11px;
-      max-height: 180px;
+      max-height: 160px;
       overflow-y: auto;
     }
     .tool-card.open .tool-out { display: block; }
@@ -608,10 +612,7 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       max-height: 150px;
       overflow-y: auto;
     }
-    .approval-actions {
-      display: flex;
-      gap: 6px;
-    }
+    .approval-actions { display: flex; gap: 6px; }
     .btn-primary {
       background: var(--btn-bg);
       color: var(--btn-fg);
@@ -639,10 +640,10 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       justify-content: flex-start;
     }
 
+    /* Unified Antigravity-style bottom composer */
     .composer {
       position: relative;
-      border-top: 1px solid var(--border);
-      padding: 8px 10px 10px;
+      padding: 6px 10px 10px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -654,7 +655,7 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       position: absolute;
       left: 10px;
       right: 10px;
-      bottom: calc(100% + 4px);
+      bottom: calc(100% + 2px);
       max-height: 220px;
       overflow-y: auto;
       background: var(--vscode-editorSuggestWidget-background, var(--bg));
@@ -698,57 +699,62 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       flex-shrink: 0;
     }
 
-    .ctx-bar {
-      display: flex;
+    .image-strip {
+      display: none;
       flex-wrap: wrap;
-      gap: 4px;
+      gap: 6px;
     }
-    .ctx-btn {
-      background: rgba(128,128,128,0.12);
-      color: var(--muted);
+    .img-thumb {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      border-radius: 7px;
+      overflow: hidden;
       border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 2px 7px;
-      font-size: 11px;
-      cursor: pointer;
+      background: var(--code-bg);
     }
-    .ctx-btn:hover { color: var(--fg); }
-    .ctx-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      background: var(--badge-bg);
-      color: var(--badge-fg);
-      border-radius: 5px;
-      padding: 2px 7px;
-      font-size: 11px;
+    .img-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
-    .ctx-chip button {
-      background: none;
+    .img-thumb button {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
       border: none;
-      color: inherit;
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      font-size: 10px;
+      line-height: 1;
       cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       padding: 0;
-      font-size: 11px;
     }
 
-    .input-box {
+    .composer-card {
       display: flex;
+      flex-direction: column;
       gap: 6px;
-      align-items: flex-end;
       background: var(--input-bg);
       border: 1px solid var(--input-border);
-      border-radius: 10px;
-      padding: 6px 8px;
+      border-radius: 11px;
+      padding: 8px 10px 6px;
     }
-    .input-box:focus-within {
+    .composer-card:focus-within {
       border-color: var(--vscode-focusBorder, #4ea1ff);
     }
 
     textarea {
-      flex: 1;
+      width: 100%;
       resize: none;
-      min-height: 24px;
+      min-height: 22px;
       max-height: 220px;
       overflow-y: hidden;
       scrollbar-width: none;
@@ -756,21 +762,100 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
       background: transparent;
       color: var(--input-fg);
       border: none;
-      padding: 2px 0;
+      padding: 0;
       font-family: inherit;
       font-size: 12.5px;
       line-height: 1.45;
       outline: none;
     }
-    textarea::-webkit-scrollbar {
-      display: none;
+    textarea::-webkit-scrollbar { display: none; }
+
+    .composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-top: 2px;
+    }
+
+    .composer-left {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .pill-icon-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 5px;
+      padding: 3px 5px;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .pill-icon-btn:hover {
+      color: var(--fg);
+      background: rgba(128,128,128,0.16);
+    }
+
+    .compact-select {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 5px;
+      padding: 2px 4px;
+      font-size: 11.5px;
+      outline: none;
+      cursor: pointer;
+      min-width: 0;
+    }
+    .compact-select:hover {
+      color: var(--fg);
+      background: rgba(128,128,128,0.14);
+    }
+    .compact-select option {
+      background: var(--bg);
+      color: var(--fg);
+    }
+    #modelSelect {
+      flex: 1;
+      max-width: 170px;
+      text-overflow: ellipsis;
+    }
+
+    .send-circle {
+      background: var(--btn-bg);
+      color: var(--btn-fg);
+      border: none;
+      border-radius: 7px;
+      width: 26px;
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .send-circle:hover { background: var(--btn-hover); }
+    .send-circle.stopping {
+      background: rgba(248, 81, 73, 0.85);
+      color: #fff;
     }
 
     .error-banner {
       padding: 8px 10px;
       border-radius: 8px;
       background: rgba(248,81,73,0.12);
-      border: 1px solid rgba(248,81,73,0.45);
+      border: 1px solid rgba(248,81,73,0.4);
       color: var(--fg);
       font-size: 12px;
       display: flex;
@@ -791,10 +876,16 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
         <span id="statusDot" class="dot"></span>
         <span id="statusText">Checking 9Router...</span>
       </div>
-      <div style="display:flex;gap:4px;">
-        <button class="icon-btn" id="historyBtn" title="Riwayat Chat">🕒</button>
-        <button class="icon-btn" id="newChatBtn" title="Chat Baru (chat sekarang otomatis tersimpan)">+ New</button>
-        <button class="icon-btn" id="settingsBtn" title="Quick Settings">⚙</button>
+      <div class="top-actions">
+        <button class="top-icon-btn" id="historyBtn" title="Riwayat Chat">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+        </button>
+        <button class="top-icon-btn" id="newChatBtn" title="Chat Baru">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button class="top-icon-btn" id="settingsBtn" title="Settings">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
       </div>
     </div>
 
@@ -827,41 +918,38 @@ export function getChatHtml(webview: vscode.Webview, extensionUri: vscode.Uri): 
         <button id="openVsCodeSettingsBtn" class="icon-btn">All Settings</button>
       </div>
     </div>
-
-    <div class="model-row">
-      <select id="modelSelect" title="Select 9Router Model">
-        <option value="">Loading models...</option>
-      </select>
-      <button class="icon-btn" id="refreshBtn" title="Refresh Models">↻</button>
-    </div>
-
-    <div class="mode-bar">
-      <button class="mode-btn" data-mode="plan" title="Read-only research &amp; structured plan">Plan</button>
-      <button class="mode-btn active" data-mode="agent" title="Autonomous file edits &amp; commands">Agent</button>
-      <button class="mode-btn" data-mode="ask" title="Fast Q&amp;A without modifying files">Ask</button>
-    </div>
   </div>
 
   <div id="messages" class="messages">
     <div class="empty-state">
       <h3>9Router AI Agent</h3>
-      <div>Pilih mode <b>Plan</b>, <b>Agent</b>, atau <b>Ask</b>, ketik <code>@</code> untuk lampirkan file/folder, lalu mulai chat.</div>
+      <div>Ketik pesan atau <code>@</code> untuk menyebut file &amp; folder, atau paste gambar langsung di bawah.</div>
     </div>
   </div>
 
   <div class="composer">
     <div id="mentionPopup" class="mention-popup"></div>
     <div id="imagePreviews" class="image-strip"></div>
-    <div class="ctx-bar">
-      <button class="ctx-btn" id="browseMentionBtn" title="Pilih file atau folder (@)">+ @File/Folder</button>
-      <button class="ctx-btn" data-ctx="file">+ @ActiveFile</button>
-      <button class="ctx-btn" data-ctx="selection">+ @Selection</button>
-      <button class="ctx-btn" data-ctx="problems">+ @Problems</button>
-      <button class="ctx-btn" id="pickImageBtn" title="Lampirkan gambar (atau Ctrl+V paste)">+ 🖼 Image</button>
-    </div>
-    <div class="input-box">
-      <textarea id="promptInput" rows="1" placeholder="Ketik @ untuk tag file/folder langsung di chat, atau paste gambar..."></textarea>
-      <button id="sendBtn" class="btn-primary">Send</button>
+    <div class="composer-card">
+      <textarea id="promptInput" rows="1" placeholder="Ask anything, @ to mention..."></textarea>
+      <div class="composer-bar">
+        <div class="composer-left">
+          <button class="pill-icon-btn" id="browseMentionBtn" title="Tag @File / @Folder / @Problems">@</button>
+          <button class="pill-icon-btn" id="pickImageBtn" title="Lampirkan gambar (atau Ctrl+V)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </button>
+          <select id="modeSelect" class="compact-select" title="Mode Kerja">
+            <option value="plan">Plan</option>
+            <option value="agent" selected>Agent</option>
+            <option value="ask">Ask</option>
+          </select>
+          <select id="modelSelect" class="compact-select" title="Model 9Router">
+            <option value="">Loading...</option>
+          </select>
+          <button class="pill-icon-btn" id="refreshBtn" title="Refresh Models">↻</button>
+        </div>
+        <button id="sendBtn" class="send-circle" title="Send (Enter)">↑</button>
+      </div>
     </div>
   </div>
 

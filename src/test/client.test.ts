@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { SseStreamAccumulator } from '../client/nineRouterClient';
 import { filterMentionCandidates } from '../context/mentionMatcher';
 import { buildSessionTitle, sanitizeLlmHistory, upsertStoredSession } from '../storage/sessionStore';
+import { parseFileLinkTarget } from '../utils/fileLinkParser';
 
 test('SseStreamAccumulator assembles streamed text tokens and finish reason', () => {
   const acc = new SseStreamAccumulator();
@@ -85,4 +86,21 @@ test('sessionStore builds titles, strips base64 images, and sorts newest first',
   );
   assert.equal(list[0].id, 's2');
   assert.equal(list[1].id, 's1');
+});
+
+test('parseFileLinkTarget extracts path and line numbers from common formats', () => {
+  assert.deepEqual(parseFileLinkTarget('src/app.ts:42'), { filePath: 'src/app.ts', line: 42 });
+  assert.deepEqual(parseFileLinkTarget('src/app.ts:42:7'), { filePath: 'src/app.ts', line: 42 });
+  assert.deepEqual(parseFileLinkTarget('hema18/models/stock.py#L14-L20'), {
+    filePath: 'hema18/models/stock.py',
+    line: 14,
+  });
+  assert.deepEqual(parseFileLinkTarget('file:///home/user/a.ts#L9'), {
+    filePath: '/home/user/a.ts',
+    line: 9,
+  });
+  assert.deepEqual(parseFileLinkTarget('docker-compose.yml'), {
+    filePath: 'docker-compose.yml',
+    line: null,
+  });
 });

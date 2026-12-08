@@ -49,6 +49,7 @@ export interface ExtensionSettings {
   autoApproveReadOnly: boolean;
   autoApproveEdits: boolean;
   autoApproveCommands: boolean;
+  stripEmojis: boolean;
   systemPromptExtra: string;
 }
 

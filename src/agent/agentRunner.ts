@@ -44,6 +44,7 @@ export function buildSystemPrompt(mode: AgentMode, workspaceName: string, extraP
     `Workspace: "${workspaceName}".`,
     `Always respond in the same language as the user (e.g. Indonesian or English).`,
     `Be concise, accurate, and reference exact file paths and symbol names you observed.`,
+    `Use a clean, direct, professional engineering tone. Do NOT use emojis in responses unless the user explicitly asks for them. Format answers cleanly using plain Markdown (headings, bold, lists, and code blocks).`,
   ];
 
   if (mode === 'plan') {
@@ -75,6 +76,10 @@ export function buildSystemPrompt(mode: AgentMode, workspaceName: string, extraP
     base.push(`Custom User Instructions:\n${extraPrompt}`);
   }
 
+  base.push(
+    `STRICT STYLE RULE: Never output emojis, icons, or pictographs in headings, bullet points, or prose. Use plain Markdown text only.`
+  );
+
   return base.join('\n\n');
 }
 
@@ -85,6 +90,7 @@ export class AgentRunner {
   private history: ChatMessage[] = [];
   private readonly turnCheckpoints = new Map<string, number>();
   private readonly turnOrder: string[] = [];
+  private readonly runningCommandAborts = new Map<string, AbortController>();
   private abortController: AbortController | null = null;
   private running = false;
 
@@ -109,11 +115,23 @@ export class AgentRunner {
   }
 
   public abort(): void {
+    for (const [, ctrl] of this.runningCommandAborts) {
+      ctrl.abort();
+    }
+    this.runningCommandAborts.clear();
     if (this.abortController) {
       this.abortController.abort();
       this.abortController = null;
     }
     this.running = false;
+  }
+
+  public cancelToolCommand(toolCallId: string): void {
+    const ctrl = this.runningCommandAborts.get(toolCallId);
+    if (ctrl) {
+      ctrl.abort();
+      this.runningCommandAborts.delete(toolCallId);
+    }
   }
 
   /**
@@ -322,8 +340,38 @@ export class AgentRunner {
       }
     }
 
-    events.onToolUpdate(tc.id, name, summary, 'running', undefined, turnId);
-    const res = await executeWorkspaceTool(name, tc.function.arguments);
+    events.onToolUpdate(tc.id, name, summary, 'running', isCommandTool(name) ? '(starting command...)' : undefined, turnId);
+
+    const cmdController = new AbortController();
+    const parentSignal = this.abortController?.signal;
+    const onParentAbort = (): void => cmdController.abort();
+    if (parentSignal) {
+      if (parentSignal.aborted) {
+        cmdController.abort();
+      } else {
+        parentSignal.addEventListener('abort', onParentAbort, { once: true });
+      }
+    }
+    if (isCommandTool(name)) {
+      this.runningCommandAborts.set(tc.id, cmdController);
+    }
+
+    let res;
+    try {
+      res = await executeWorkspaceTool(name, tc.function.arguments, {
+        signal: cmdController.signal,
+        onOutput: isCommandTool(name)
+          ? (liveOut) => {
+              events.onToolUpdate(tc.id, name, summary, 'running', liveOut, turnId);
+            }
+          : undefined,
+      });
+    } finally {
+      this.runningCommandAborts.delete(tc.id);
+      if (parentSignal) {
+        parentSignal.removeEventListener('abort', onParentAbort);
+      }
+    }
 
     let snapshotId: string | undefined;
     if (res.success && res.diffPreview) {
