@@ -2,7 +2,7 @@
   "name": "9router-agent",
   "displayName": "9Router AI Agent",
   "description": "Full-featured AI coding agent extension for Antigravity IDE & VS Code powered by 9Router (Plan, Agent, and Ask modes, workspace tools, @context, inline edit, and model switcher).",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "publisher": "frontment",
   "repository": {
     "type": "git",
