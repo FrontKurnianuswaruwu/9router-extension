@@ -1,0 +1,192 @@
+{
+  "name": "9router-agent",
+  "displayName": "9Router AI Agent",
+  "description": "Full-featured AI coding agent extension for Antigravity IDE & VS Code powered by 9Router (Plan, Agent, and Ask modes, workspace tools, @context, inline edit, and model switcher).",
+  "version": "1.0.10",
+  "publisher": "frontment",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FrontKurnianuswaruwu/9router-extension.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "icon": "media/icon.png",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "nineRouterSidebar",
+          "title": "9Router AI",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "nineRouterSidebar": [
+        {
+          "type": "webview",
+          "id": "nineRouter.chatView",
+          "name": "9Router Agent"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "nineRouter.openChat",
+        "title": "9Router: Open Chat",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "nineRouter.newChat",
+        "title": "9Router: New Conversation",
+        "icon": "$(add)"
+      },
+      {
+        "command": "nineRouter.refreshModels",
+        "title": "9Router: Refresh Models",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "nineRouter.explainSelection",
+        "title": "9Router: Explain Selected Code"
+      },
+      {
+        "command": "nineRouter.refactorSelection",
+        "title": "9Router: Refactor / Edit Selected Code"
+      },
+      {
+        "command": "nineRouter.fixDiagnostics",
+        "title": "9Router: Fix Errors in Current File"
+      },
+      {
+        "command": "nineRouter.configure",
+        "title": "9Router: Open Settings",
+        "icon": "$(gear)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "nineRouter.newChat",
+          "when": "view == nineRouter.chatView",
+          "group": "navigation"
+        },
+        {
+          "command": "nineRouter.refreshModels",
+          "when": "view == nineRouter.chatView",
+          "group": "navigation"
+        },
+        {
+          "command": "nineRouter.configure",
+          "when": "view == nineRouter.chatView",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "nineRouter.explainSelection",
+          "when": "editorHasSelection",
+          "group": "9router@1"
+        },
+        {
+          "command": "nineRouter.refactorSelection",
+          "when": "editorHasSelection",
+          "group": "9router@2"
+        },
+        {
+          "command": "nineRouter.fixDiagnostics",
+          "group": "9router@3"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "nineRouter.openChat",
+        "key": "ctrl+shift+9",
+        "mac": "cmd+shift+9"
+      },
+      {
+        "command": "nineRouter.refactorSelection",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "editorTextFocus && editorHasSelection"
+      }
+    ],
+    "configuration": {
+      "title": "9Router AI Agent",
+      "properties": {
+        "nineRouter.baseUrl": {
+          "type": "string",
+          "default": "http://localhost:20128/v1",
+          "description": "Base URL for the 9Router OpenAI-compatible API endpoint."
+        },
+        "nineRouter.apiKey": {
+          "type": "string",
+          "default": "9router",
+          "description": "API key for 9Router (leave default if auth is disabled locally)."
+        },
+        "nineRouter.defaultModel": {
+          "type": "string",
+          "default": "",
+          "description": "Default model ID to select on startup (e.g., combo/auto, claude-sonnet-4, gpt-4o)."
+        },
+        "nineRouter.temperature": {
+          "type": "number",
+          "default": 0.2,
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Sampling temperature for model responses."
+        },
+        "nineRouter.maxToolIterations": {
+          "type": "number",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Maximum autonomous tool-calling iterations per turn in Agent/Plan mode."
+        },
+        "nineRouter.autoApproveReadOnly": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically approve read-only tools (read_file, list_files, search_files)."
+        },
+        "nineRouter.autoApproveEdits": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically approve file write/edit operations without asking confirmation."
+        },
+        "nineRouter.autoApproveCommands": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically approve terminal command execution without asking confirmation."
+        },
+        "nineRouter.systemPromptExtra": {
+          "type": "string",
+          "default": "",
+          "description": "Additional custom instructions appended to the system prompt."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "node --check media/webview.js && node --test dist/test/*.test.js",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
+    "typescript": "^5.6.3"
+  }
+}
